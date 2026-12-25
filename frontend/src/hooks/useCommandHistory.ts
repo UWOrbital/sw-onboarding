@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import type { UseQueryResult } from "@tanstack/react-query";
 import type { CommandHistory } from "../utils/types";
 
 const REFETCH_INTERVAL_MS = 5000;
