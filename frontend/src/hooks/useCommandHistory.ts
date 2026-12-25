@@ -8,9 +8,11 @@ export function useCommandHistory(commandId: string) {
   // This hook should use React Query and return CommandHistory[].
   // Define the refetch interval as a local constant.
   return useQuery<CommandHistory[]>({
-    queryKey: ['commandHistory', commandId],
+    queryKey: ["commandHistory", commandId],
     queryFn: async () => {
-      const response = await fetch(`http://localhost:8001/api/commands/${commandId}/history`);
+      const response = await fetch(
+        `http://localhost:8001/api/commands/${commandId}/history`,
+      );
       if (!response.ok) {
         throw new Error("Failed to fetch command history");
       }
