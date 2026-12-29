@@ -1,17 +1,17 @@
 import Background from "./components/Background";
 import CommandHistoryPage from "./pages/CommandHistoryPage";
+import { useCommands } from "./hooks/useCommandHistory";
 
-/**
- * @brief App component displaying the main application
- * @return tsx element of App component
- */
 function App() {
+  const commands = useCommands();
   return (
     <>
       <Background />
-      <div className="pt-16">
-        <CommandHistoryPage />
-      </div>
+      <CommandHistoryPage
+        commands={commands.data}
+        loadingCommands={commands.isLoading}
+        commandsError={commands.isError}
+      />
     </>
   );
 }

@@ -1,6 +1,7 @@
 from uuid import UUID, uuid4
 
 import httpx
+import pytest
 
 from app.database.models import Command, MainCommand
 
@@ -48,3 +49,27 @@ async def test_failed_update_records_nothing(client: httpx.AsyncClient) -> None:
     command_id = uuid4()
     assert (await client.patch(f"/api/commands/{command_id}", json={"status": "failed"})).status_code == 404
     assert (await client.get(f"/api/commands/{command_id}/history")).status_code == 404
+
+
+async def test_rejected_update_preserves_command_and_history(client: httpx.AsyncClient, command: Command) -> None:
+    url = f"/api/commands/{command.id}"
+    assert (await client.patch(url, json={"params": None})).status_code == 200
+    before = await history(client, command.id)
+    assert before[0]["params"] is None
+
+    assert (await client.patch(url, json={"type_": 999, "params": "9"})).status_code == 422
+    assert (await client.get(url)).json()["data"]["params"] is None
+    assert await history(client, command.id) == before
+
+
+async def test_snapshot_failure_rolls_back_update(
+    client: httpx.AsyncClient, command: Command, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail_snapshot(command: Command) -> None:
+        raise RuntimeError("snapshot failed")
+
+    monkeypatch.setattr("app.api.routes.commands._snapshot", fail_snapshot)
+    url = f"/api/commands/{command.id}"
+    with pytest.raises(RuntimeError, match="snapshot failed"):
+        await client.patch(url, json={"params": "new"})
+    assert (await client.get(url)).json()["data"]["params"] == command.params
