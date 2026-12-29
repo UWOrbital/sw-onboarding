@@ -1,8 +1,10 @@
 from abc import ABC
+from collections.abc import Callable
 from typing import Any, TypeVar
 from uuid import UUID
 
 from sqlmodel import SQLModel, select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.database.engine import get_db_session
 
@@ -17,6 +19,14 @@ class AbstractRepository[T, PK](ABC):
 
     model: type[T]
     uneditable_fields: set[str] = {"id"}
+
+    snapshot: Callable[[T], SQLModel] | None = None
+
+    async def _commit(self, session: AsyncSession, obj: T) -> None:
+        # A failed snapshot must roll back the write it describes, too.
+        if self.snapshot is not None:
+            session.add(self.snapshot(obj))
+        await session.commit()
 
     async def get_all(self) -> list[T]:
         """
@@ -70,7 +80,7 @@ class AbstractRepository[T, PK](ABC):
         async with get_db_session() as session:
             obj = self.model(**data)
             session.add(obj)
-            await session.commit()
+            await self._commit(session, obj)
             await session.refresh(obj)
             return obj
 
@@ -82,11 +92,11 @@ class AbstractRepository[T, PK](ABC):
         :return: the deleted instance
         """
         async with get_db_session() as session:
-            obj = await session.get(self.model, obj_id)
+            obj = await session.get(self.model, obj_id, with_for_update=True)
             if not obj:
                 raise ValueError(f"{self.model.__name__} with ID {obj_id} not found.")
             await session.delete(obj)
-            await session.commit()
+            await self._commit(session, obj)
             return obj
 
     async def update(self, obj_id: PK, data: dict[str, Any]) -> T:
@@ -98,7 +108,7 @@ class AbstractRepository[T, PK](ABC):
         :return: the updated instance
         """
         async with get_db_session() as session:
-            obj = await session.get(self.model, obj_id)
+            obj = await session.get(self.model, obj_id, with_for_update=True)
             if not obj:
                 raise ValueError(f"{self.model.__name__} with ID {obj_id} not found.")
 
@@ -121,5 +131,5 @@ class AbstractRepository[T, PK](ABC):
                 except Exception as e:
                     raise RuntimeError(f"Failed to update {self.model.__name__}: {e}") from e
 
-            await session.commit()
+            await self._commit(session, obj)
             return obj

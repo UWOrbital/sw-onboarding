@@ -22,6 +22,6 @@ export interface MainCommand {
   priority: number;
 }
 
-export interface CommandHistory {
-  // TODO: (STEP 6) Implement this stub!
-}
+export type CommandHistory = Omit<Command, "type_"> & {
+  command_id: string;
+};
